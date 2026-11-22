@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Tool dirs
+.workbuddy/
+
+# Runtime secrets & sessions
+collectors/session_*.json
+*.session.json
+
+# Generated data & reports
+data/
+output/
+
+# OS cruft
+.DS_Store

@@ -1,0 +1,175 @@
+{
+  "name": "场外衍生品风险管理周报",
+  "source_sample": "/Users/liaosong/Documents/weekly_risk_report",
+  "canvas": {
+    "width": 1920,
+    "height": 1080
+  },
+  "style": "极简白底、深色标题、无多余装饰",
+  "slides": [
+    {
+      "page": 1,
+      "type": "cover",
+      "title": "场外衍生品风险管理汇报",
+      "fields": [
+        "报告周期",
+        "发布日期"
+      ]
+    },
+    {
+      "page": 2,
+      "type": "section",
+      "title": "Part 1: 场外业务运营情况"
+    },
+    {
+      "page": 3,
+      "type": "chart+insight",
+      "title": "客需场外期权名义本金规模变动",
+      "chart_source": {
+        "site": "6001",
+        "report": "monthly_notional__hedge_otc",
+        "export": "图表 PNG"
+      },
+      "insight": "关键洞察（可编辑）"
+    },
+    {
+      "page": 4,
+      "type": "chart+insight",
+      "title": "收益凭证规模变动",
+      "chart_source": {
+        "site": "6001",
+        "report": "monthly_notional__structured_note",
+        "export": "图表 PNG"
+      },
+      "insight": "关键洞察（可编辑）"
+    },
+    {
+      "page": 5,
+      "type": "chart+insight",
+      "title": "投资端场外期权名义本金规模变动",
+      "chart_source": {
+        "site": "6001",
+        "report": "monthly_notional__invest_otc",
+        "export": "图表 PNG"
+      },
+      "insight": "关键洞察（可编辑）"
+    },
+    {
+      "page": 6,
+      "type": "section",
+      "title": "Part 2: 场外对冲持仓风险分析"
+    },
+    {
+      "page": 7,
+      "type": "chart+multiview",
+      "title": "场外对冲持仓风险分析",
+      "chart_source": {
+        "site": "6001",
+        "report": "greeks_daily",
+        "export": "图表 PNG"
+      },
+      "blocks": [
+        "核心观点",
+        "有利一面",
+        "不利一面"
+      ]
+    },
+    {
+      "page": 8,
+      "type": "section",
+      "title": "Part 3: 关键市场指标分析"
+    },
+    {
+      "page": 9,
+      "type": "chart+insight",
+      "title": "历史波动率：中证1000",
+      "chart_source": {
+        "site": "6002",
+        "report": "volatility_hv",
+        "param": "index_code=000852"
+      },
+      "stats": true,
+      "insight": "关键洞察（可编辑）"
+    },
+    {
+      "page": 10,
+      "type": "chart+insight",
+      "title": "历史波动率：中证500",
+      "chart_source": {
+        "site": "6002",
+        "report": "volatility_hv",
+        "param": "index_code=000905"
+      },
+      "stats": true,
+      "insight": "关键洞察（可编辑）"
+    },
+    {
+      "page": 11,
+      "type": "chart+insight",
+      "title": "历史波动率：沪深300",
+      "chart_source": {
+        "site": "6002",
+        "report": "volatility_hv",
+        "param": "index_code=000300"
+      },
+      "stats": true,
+      "insight": "关键洞察（可编辑）"
+    },
+    {
+      "page": 12,
+      "type": "chart+insight",
+      "title": "历史波动率：上证50",
+      "chart_source": {
+        "site": "6002",
+        "report": "volatility_hv",
+        "param": "index_code=000016"
+      },
+      "stats": true,
+      "insight": "关键洞察（可编辑）"
+    },
+    {
+      "page": 13,
+      "type": "chart+insight",
+      "title": "隐含贴水率：中证1000",
+      "chart_source": {
+        "site": "6002",
+        "report": "basis_implied",
+        "param": "index_code=000852"
+      },
+      "insight": "关键洞察（可编辑）"
+    },
+    {
+      "page": 14,
+      "type": "chart+insight",
+      "title": "隐含贴水率：中证500",
+      "chart_source": {
+        "site": "6002",
+        "report": "basis_implied",
+        "param": "index_code=000905"
+      },
+      "insight": "关键洞察（可编辑）"
+    },
+    {
+      "page": 15,
+      "type": "chart+insight",
+      "title": "隐含贴水率：沪深300",
+      "chart_source": {
+        "site": "6002",
+        "report": "basis_implied",
+        "param": "index_code=000300"
+      },
+      "insight": "关键洞察（可编辑）"
+    },
+    {
+      "page": 16,
+      "type": "chart+insight",
+      "title": "隐含贴水率：上证50",
+      "chart_source": {
+        "site": "6002",
+        "report": "basis_implied",
+        "param": "index_code=000016"
+      },
+      "insight": "关键洞察（可编辑）"
+    }
+  ]
+}

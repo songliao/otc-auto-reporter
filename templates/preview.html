@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>周报预览 · {{ week }}</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+<link rel="stylesheet" href="/static/preview.css">
+</head>
+<body>
+<div class="toolbar">
+  <a class="back" href="/">← 返回</a>
+  <span class="wk">{{ week }}</span>
+  <span class="status" id="status">已自动保存</span>
+  <button class="btn" onclick="saveNow()">保存观点</button>
+  <button class="btn primary" onclick="exportPDF(event)">导出 16:9 PDF</button>
+</div>
+
+<div id="deck" class="deck">
+  {% for s in template.slides %}
+  <section class="slide slide-{{ s.type }}" data-page="{{ s.page }}" id="slide-{{ s.page }}">
+    {% if s.type == 'cover' %}
+      <div class="cover-ghost" id="cover-ghost"></div>
+      <div class="cover-inner">
+        <div class="cover-rule"></div>
+        <div class="cover-label">WEEKLY RISK REPORT</div>
+        <h1 class="cover-title" contenteditable="true" data-key="p{{ s.page }}.title">{{ s.title }}</h1>
+        <div class="cover-meta">
+          <div>报告周期　<span contenteditable="true" data-key="p{{ s.page }}.period">2026/11/17 - 2026/11/21</span></div>
+          <div>发布日期　<span contenteditable="true" data-key="p{{ s.page }}.date">{{ week }}</span></div>
+        </div>
+      </div>
+      <div class="cover-stats" id="cover-stats"></div>
+      <div class="cover-foot">场外衍生品 · 风险管理周报</div>
+
+    {% elif s.type == 'section' %}
+      <div class="section-ghost" aria-hidden="true"></div>
+      <div class="section-inner">
+        <div class="section-kicker"></div>
+        <h2 class="section-title" contenteditable="true" data-key="p{{ s.page }}.title">{{ s.title }}</h2>
+        <div class="section-rule"></div>
+        <div class="section-agenda"></div>
+      </div>
+
+    {% else %}
+      <header class="slide-head">
+        <span class="page-no">{{ '%02d'|format(s.page) }}</span>
+        <h2 contenteditable="true" data-key="p{{ s.page }}.title">{{ s.title }}</h2>
+        {% if s.chart_source and s.chart_source.report == 'greeks_daily' %}
+        <label class="report-import" title="导入交易日报 PDF，自动填充本页希腊值表">
+          <input type="file" accept="application/pdf" class="report-import-input" data-week="{{ week }}">
+          <span class="report-import-btn">导入交易日报</span>
+        </label>
+        {% else %}
+        <span class="page-range" data-page="{{ s.page }}">
+          <input type="month" class="pr-start" data-key="p{{ s.page }}.range.start" title="起始年月">
+          <span class="pr-sep">至</span>
+          <input type="month" class="pr-end" data-key="p{{ s.page }}.range.end" title="结束年月">
+        </span>
+        {% endif %}
+      </header>
+      <div class="slide-body">
+        <div class="chart-wrap">
+          <div class="chart" id="chart-{{ s.page }}"></div>
+          <div class="chart-scope" id="scope-{{ s.page }}"></div>
+          <div class="chart-cap" contenteditable="true" data-key="p{{ s.page }}.caption" data-placeholder="图表说明（可选，点击编辑）"></div>
+        </div>
+        <div class="insight-card">
+          <div class="insight-head">
+            <svg class="bulb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4"/><path d="M15.1 14.4a6 6 0 1 0-6.2 0c.5.4.9 1 1 1.6h4.2c.1-.6.5-1.2 1-1.6z"/></svg>
+            <span>关键洞察</span>
+            <span class="insight-en">KEY INSIGHTS</span>
+          </div>
+          <div class="insight-list">
+            {% for i in [1,2,3] %}
+            <div class="insight-item">
+              <span class="insight-no">{{ i }}</span>
+              <div class="insight-text" contenteditable="true" data-key="p{{ s.page }}.insight.{{ i }}" data-placeholder="第 {{ i }} 条洞察（点击填写，可留空）…"></div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    {% endif %}
+    <div class="slide-footer"><span>{{ week }}</span><span class="foot-brand">场外衍生品 · 风险管理周报</span><span>{{ s.page }} / {{ template.slides|length }}</span></div>
+  </section>
+  {% endfor %}
+</div>
+
+<script id="bootstrap" type="application/json">{{ boot|tojson if boot is defined else '{}' }}</script>
+<script src="/static/preview.js"></script>
+</body>
+</html>

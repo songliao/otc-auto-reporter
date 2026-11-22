@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>周报生成器</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --teal:#2aa79b; --sky:#5aa7d6; --sky-soft:#9fc6e0; --ink:#e8edf2; --muted:#8b98a5; --faint:#6b7885;
+          --line:#2a3441; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+         background: #0f141c;
+         color: #cdd6df; -webkit-font-smoothing: antialiased; min-height: 100vh; }
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-track { background: #0f141c; }
+  ::-webkit-scrollbar-thumb { background: #2a3441; border-radius: 8px; border: 2px solid #0f141c; }
+  ::-webkit-scrollbar-thumb:hover { background: #3a4659; }
+  .hero { background: radial-gradient(circle at 84% 18%, rgba(56,189,248,.18), transparent 40%),
+                      linear-gradient(118deg, #081c2c 0%, #0f3d5c 55%, #0e6a72 100%);
+          color: #fff; padding: 52px 24px 78px; border-bottom: 1px solid rgba(125,211,252,.16); }
+  .hero-inner { max-width: 920px; margin: 0 auto; }
+  .hero-kicker { font-size: 11px; letter-spacing: 4px; color: #7dd3fc; font-weight: 500; margin-bottom: 14px; }
+  h1 { font-size: 28px; font-weight: 600; letter-spacing: 1px; margin-bottom: 10px; }
+  .sub { color: #b9cdda; font-size: 14px; letter-spacing: .3px; }
+  .wrap { max-width: 920px; margin: -44px auto 60px; padding: 0 24px; }
+  .card { background: #151c26;
+          border: 1px solid var(--line); border-radius: 8px; padding: 30px 32px;
+          box-shadow: 0 12px 32px rgba(5,9,14,.4); }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 9px; font-weight: 600; letter-spacing: .3px; }
+  .row { display: flex; gap: 12px; }
+  select { flex: 1; padding: 12px 14px; font-size: 14px; border: 1px solid var(--line); border-radius: 4px;
+           background: #1a222e; color: var(--ink); font-family: inherit; color-scheme: dark; }
+  select:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(42,167,155,.15); }
+  button { background: #177e74; color: #fff; border: 0; padding: 12px 28px;
+           font-size: 14px; border-radius: 4px; cursor: pointer; font-weight: 600; letter-spacing: .5px;
+           transition: background .15s; white-space: nowrap; }
+  button:hover { background: #1f8e85; }
+  .steps { display: flex; margin-top: 26px; border-top: 1px solid var(--line); padding-top: 22px; }
+  .step { flex: 1; display: flex; gap: 12px; padding: 0 20px; border-left: 1px solid var(--line); }
+  .step:first-child { padding-left: 0; border-left: 0; }
+  .step-no { flex: none; width: 26px; height: 26px; border-radius: 4px; background: rgba(42,167,155,.12); color: var(--teal);
+             font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .step b { display: block; font-size: 13px; color: var(--ink); font-weight: 600; margin-bottom: 3px; }
+  .step i { display: block; font-style: normal; font-size: 11.5px; color: var(--faint); line-height: 1.5; }
+  .tip { font-size: 12px; color: var(--faint); margin-top: 22px; line-height: 1.8; }
+  .empty { color: #ff8a7e; font-size: 13px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="hero-inner">
+    <div class="hero-kicker">OTC AUTO REPORTER</div>
+    <h1>场外衍生品周报生成器</h1>
+    <div class="sub">采集数据 → 就地填写观点 → 一键导出 16:9 PDF</div>
+  </div>
+</div>
+<div class="wrap">
+  <div class="card">
+    {% if weeks %}
+    <label for="week">报告周次</label>
+    <div class="row">
+      <select id="week">
+        {% for w in weeks %}<option value="{{ w }}" {% if w==default_week %}selected{% endif %}>{{ w }}</option>{% endfor %}
+      </select>
+      <button onclick="go()">进入预览 →</button>
+    </div>
+    {% else %}
+    <p class="empty">尚未采集到数据。请先运行 collectors/fetch_6001.py 与 fetch_6002.py。</p>
+    {% endif %}
+    <div class="steps">
+      <div class="step"><span class="step-no">01</span><div><b>采集数据</b><i>6001 场外工作台 · 6002 风险管理</i></div></div>
+      <div class="step"><span class="step-no">02</span><div><b>填写观点</b><i>每页「关键洞察」就地编辑，自动保存</i></div></div>
+      <div class="step"><span class="step-no">03</span><div><b>导出 PDF</b><i>16:9 版式，一键生成整份周报</i></div></div>
+    </div>
+    <div class="tip">
+      数据来源：6001 场外工作台（业务运营 / 持仓风险）、6002 OTC Risk Management（波动率 / 基差）。<br>
+      观点在预览页每页的「关键洞察」区直接填写，自动保存；导出为 16:9 PDF。
+    </div>
+  </div>
+</div>
+<script>
+function go(){ const w=document.getElementById('week').value; if(w) location.href='/preview/'+w; }
+</script>
+</body>
+</html>
