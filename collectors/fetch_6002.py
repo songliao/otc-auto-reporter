@@ -11,7 +11,7 @@ import requests
 from report_period import iso_week, normalize_date, report_period
 
 BASE = "http://8.159.158.153:6002"
-AUTH = ("REDACTED", "REDACTED")
+ENV_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
 
 # 报告 key -> (中文名, 参数模板)
 REPORTS = {
@@ -31,12 +31,40 @@ INDEXES = {
 FUTURES_TYPE = {"000852": "IM", "000905": "IC", "000300": "IF", "000016": "IH"}
 
 
+def load_env():
+    if not os.path.exists(ENV_FILE):
+        return
+    with open(ENV_FILE, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            if key.startswith("export "):
+                key = key[7:].strip()
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            os.environ.setdefault(key, value)
+
+
+def load_auth():
+    load_env()
+    username = os.getenv("OTC_6002_USERNAME")
+    password = os.getenv("OTC_6002_PASSWORD")
+    if not username or not password:
+        raise RuntimeError("请配置 OTC_6002_USERNAME 和 OTC_6002_PASSWORD 环境变量或项目根目录 .env")
+    return username, password
+
+
 def fetch_week(week: str, outdir: str, start_date: str = "", end_date: str = ""):
     start = normalize_date(start_date or "2025-01-01")
     cutoff = normalize_date(end_date or date.today().isoformat(), end=True)
     if start > cutoff:
         raise ValueError("起始日期不能晚于截止日期")
     period = report_period(week, cutoff)
+    auth = load_auth()
     os.makedirs(outdir, exist_ok=True)
     manifest = {"week": week, "source": BASE, "period": period,
                 "start": start.isoformat(), "end": period["cutoff"],
@@ -50,7 +78,7 @@ def fetch_week(week: str, outdir: str, start_date: str = "", end_date: str = "")
                 param = param_tpl.format(index=code)
             url = f"{BASE}/api/report/{key}/data?{param}"
             try:
-                r = requests.get(url, auth=AUTH, params=extra, timeout=30)
+                r = requests.get(url, auth=auth, params=extra, timeout=30)
                 r.raise_for_status()
                 data = r.json()
                 if "detail" in data:
