@@ -12,7 +12,7 @@
 <body>
 <div class="toolbar">
   <a class="back" href="/">← 返回</a>
-  <span class="wk">{{ week }}</span>
+  <span class="wk">{{ week }} · {{ period.start|replace('-', '/') }} - {{ period.cutoff|replace('-', '/') }}</span>
   <span class="status" id="status">已自动保存</span>
   <button class="btn" onclick="saveNow()">保存观点</button>
   <button class="btn primary" onclick="exportPDF(event)">导出 16:9 PDF</button>
@@ -28,8 +28,9 @@
         <div class="cover-label">WEEKLY RISK REPORT</div>
         <h1 class="cover-title" contenteditable="true" data-key="p{{ s.page }}.title">{{ s.title }}</h1>
         <div class="cover-meta">
-          <div>报告周期　<span contenteditable="true" data-key="p{{ s.page }}.period">2026/11/17 - 2026/11/21</span></div>
+          <div>报告周期　<span contenteditable="true" data-key="p{{ s.page }}.period">{{ period.start|replace('-', '/') }} - {{ period.cutoff|replace('-', '/') }}</span></div>
           <div>发布日期　<span contenteditable="true" data-key="p{{ s.page }}.date">{{ week }}</span></div>
+          {% if period.data_as_of %}<div>数据截止　<span>{{ period.data_as_of|replace('-', '/') }}</span></div>{% endif %}
         </div>
       </div>
       <div class="cover-stats" id="cover-stats"></div>
@@ -55,18 +56,65 @@
         </label>
         {% else %}
         <span class="page-range" data-page="{{ s.page }}">
-          <input type="month" class="pr-start" data-key="p{{ s.page }}.range.start" title="起始年月">
+          <input type="date" class="pr-start" data-key="p{{ s.page }}.range.start" title="起始自然日">
           <span class="pr-sep">至</span>
-          <input type="month" class="pr-end" data-key="p{{ s.page }}.range.end" title="结束年月">
+          <input type="date" class="pr-end" data-key="p{{ s.page }}.range.end" title="截止自然日">
         </span>
         {% endif %}
       </header>
       <div class="slide-body">
         <div class="chart-wrap">
           <div class="chart" id="chart-{{ s.page }}"></div>
+          {% if s.chart_source.report == 'invest_otc_pnl_quote' %}
+          <div class="scenario-panel" data-page="{{ s.page }}">
+            <div class="scenario-dates">
+              <div class="scenario-title">虚拟情景</div>
+              <div class="scenario-inputs">
+                <input type="date" class="scenario-anchor-date" id="scenario-anchor-{{ s.page }}"
+                  aria-label="真实盈亏曲线终点日期" title="真实盈亏曲线终点日期" readonly tabindex="-1">
+                {% for i in [1,2,3] %}
+                <label>
+                  <input type="date" data-key="p{{ s.page }}.scenario.dates.{{ i }}" aria-label="共用情景节点 {{ i }} 日期">
+                </label>
+                {% endfor %}
+              </div>
+            </div>
+            <div class="scenario-list">
+              <div class="scenario-item" data-scenario="1">
+                <label class="scenario-setting">
+                  <span>情景名称</span>
+                  <input type="text" class="scenario-name" data-key="p{{ s.page }}.scenario.name" maxlength="30" placeholder="横盘情景" aria-label="虚拟情景名称">
+                </label>
+                <div class="scenario-inputs scenario-pnls">
+                  <label>
+                    <input type="number" class="scenario-anchor-pnl" step="any"
+                      data-key="p{{ s.page }}.scenario.anchor.pnl"
+                      aria-label="实际终点情景累计盈亏（亿元）" title="实际终点情景累计盈亏">
+                    <span class="scenario-unit">亿元</span>
+                  </label>
+                  {% for i in [1,2,3] %}
+                  <label>
+                    <input type="number" step="any" data-key="p{{ s.page }}.scenario.{{ i }}.pnl" aria-label="情景节点 {{ i }} 累计盈亏（亿元）" placeholder="累计盈亏">
+                    <span class="scenario-unit">亿元</span>
+                  </label>
+                  {% endfor %}
+                </div>
+                <div class="scenario-actions">
+                  <button type="button" onclick="applyScenario({{ s.page }}, this.closest('.scenario-item').dataset.scenario)">加入图表</button>
+                  <button type="button" class="secondary" onclick="clearScenario({{ s.page }}, this.closest('.scenario-item').dataset.scenario)">清除</button>
+                  <button type="button" class="scenario-add" onclick="addScenario({{ s.page }})">增加情景</button>
+                  <button type="button" class="secondary scenario-remove" onclick="removeScenario({{ s.page }}, this.closest('.scenario-item').dataset.scenario)" hidden>删除</button>
+                </div>
+                <input type="hidden" class="scenario-active" data-key="p{{ s.page }}.scenario.active" value="0">
+                <div class="scenario-error" id="scenario-error-{{ s.page }}-1" role="alert"></div>
+              </div>
+            </div>
+          </div>
+          {% endif %}
           <div class="chart-scope" id="scope-{{ s.page }}"></div>
           <div class="chart-cap" contenteditable="true" data-key="p{{ s.page }}.caption" data-placeholder="图表说明（可选，点击编辑）"></div>
         </div>
+        {% if s.chart_source.report != 'invest_otc_pnl_quote' %}
         <div class="insight-card">
           <div class="insight-head">
             <svg class="bulb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4"/><path d="M15.1 14.4a6 6 0 1 0-6.2 0c.5.4.9 1 1 1.6h4.2c.1-.6.5-1.2 1-1.6z"/></svg>
@@ -82,6 +130,7 @@
             {% endfor %}
           </div>
         </div>
+        {% endif %}
       </div>
     {% endif %}
     <div class="slide-footer"><span>{{ week }}</span><span class="foot-brand">场外衍生品 · 风险管理周报</span><span>{{ s.page }} / {{ template.slides|length }}</span></div>

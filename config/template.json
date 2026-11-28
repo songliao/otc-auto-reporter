@@ -56,11 +56,23 @@
     },
     {
       "page": 6,
+      "type": "chart+insight",
+      "title": "投资端场外期权收益风险情景分析",
+      "chart_source": {
+        "site": "6001",
+        "report": "invest_otc_pnl_quote",
+        "range_start": "2024-11-01",
+        "export": "图表 PNG"
+      },
+      "insight": "关键洞察（可编辑）"
+    },
+    {
+      "page": 7,
       "type": "section",
       "title": "Part 2: 场外对冲持仓风险分析"
     },
     {
-      "page": 7,
+      "page": 8,
       "type": "chart+multiview",
       "title": "场外对冲持仓风险分析",
       "chart_source": {
@@ -75,12 +87,12 @@
       ]
     },
     {
-      "page": 8,
+      "page": 9,
       "type": "section",
       "title": "Part 3: 关键市场指标分析"
     },
     {
-      "page": 9,
+      "page": 10,
       "type": "chart+insight",
       "title": "历史波动率：中证1000",
       "chart_source": {
@@ -92,7 +104,7 @@
       "insight": "关键洞察（可编辑）"
     },
     {
-      "page": 10,
+      "page": 11,
       "type": "chart+insight",
       "title": "历史波动率：中证500",
       "chart_source": {
@@ -104,7 +116,7 @@
       "insight": "关键洞察（可编辑）"
     },
     {
-      "page": 11,
+      "page": 12,
       "type": "chart+insight",
       "title": "历史波动率：沪深300",
       "chart_source": {
@@ -116,7 +128,7 @@
       "insight": "关键洞察（可编辑）"
     },
     {
-      "page": 12,
+      "page": 13,
       "type": "chart+insight",
       "title": "历史波动率：上证50",
       "chart_source": {
@@ -128,7 +140,7 @@
       "insight": "关键洞察（可编辑）"
     },
     {
-      "page": 13,
+      "page": 14,
       "type": "chart+insight",
       "title": "隐含贴水率：中证1000",
       "chart_source": {
@@ -139,7 +151,7 @@
       "insight": "关键洞察（可编辑）"
     },
     {
-      "page": 14,
+      "page": 15,
       "type": "chart+insight",
       "title": "隐含贴水率：中证500",
       "chart_source": {
@@ -150,7 +162,7 @@
       "insight": "关键洞察（可编辑）"
     },
     {
-      "page": 15,
+      "page": 16,
       "type": "chart+insight",
       "title": "隐含贴水率：沪深300",
       "chart_source": {
@@ -161,7 +173,7 @@
       "insight": "关键洞察（可编辑）"
     },
     {
-      "page": 16,
+      "page": 17,
       "type": "chart+insight",
       "title": "隐含贴水率：上证50",
       "chart_source": {

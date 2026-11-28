@@ -10,10 +10,12 @@
 import json
 import os
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 import pymupdf
-from flask import Flask, jsonify, render_template, request, send_from_directory
+from flask import Flask, abort, jsonify, render_template, request, send_from_directory
+
+from collectors.report_period import iso_week, parse_date, report_period, week_bounds
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data")
@@ -122,9 +124,16 @@ def list_weeks():
         d = os.path.join(DATA, site)
         if os.path.isdir(d):
             for name in os.listdir(d):
-                if os.path.isdir(os.path.join(d, name)):
+                path = os.path.join(d, name)
+                if os.path.isdir(path):
+                    try:
+                        week_bounds(name)
+                    except ValueError:
+                        continue
                     weeks.add(name)
-    return sorted(weeks, reverse=True)
+    current = iso_week(date.today())
+    weeks.add(current)
+    return sorted(weeks, key=lambda w: week_bounds(w)[0], reverse=True)
 
 
 def load_json(path):
@@ -143,10 +152,56 @@ def site_week_data(site, week):
     return out
 
 
+def latest_data_date(site_data):
+    latest = None
+    for report in (site_data or {}).values():
+        if not isinstance(report, dict):
+            continue
+        values = [report.get("as_of", "")]
+        rows = report.get("data") or report.get("rows") or []
+        values.extend(r.get(k, "") for r in rows for k in ("trade_date", "date"))
+        for value in values:
+            try:
+                current = parse_date(value)
+            except (TypeError, ValueError):
+                continue
+            if latest is None or current > latest:
+                latest = current
+    return latest.isoformat() if latest else ""
+
+
+def period_details(week):
+    try:
+        week_bounds(week)
+    except ValueError:
+        abort(404)
+    today = date.today()
+    cutoff = today if week == iso_week(today) else week_bounds(week)[1]
+    sites = {site: site_week_data(site, week) or {} for site in ("6001", "6002")}
+    for site_data in sites.values():
+        manifest = site_data.get("manifest", {})
+        try:
+            requested = parse_date(manifest.get("end", ""))
+        except (TypeError, ValueError):
+            continue
+        if requested <= week_bounds(week)[1]:
+            cutoff = requested
+            break
+    period = report_period(week, cutoff)
+    data_dates = [latest_data_date(site_data) for site_data in sites.values()]
+    period["data_as_of"] = max((d for d in data_dates if d), default="")
+    period["is_current"] = week == iso_week(today)
+    period["has_data"] = any(
+        key != "manifest" and isinstance(report, dict) and bool(report.get("data") or report.get("rows"))
+        for site_data in sites.values() for key, report in site_data.items()
+    )
+    return period
+
+
 @app.route("/")
 def index():
-    weeks = list_weeks()
-    return render_template("index.html", weeks=weeks, default_week=weeks[0] if weeks else "")
+    periods = [period_details(w) for w in list_weeks()]
+    return render_template("index.html", periods=periods, default_week=iso_week(date.today()))
 
 
 @app.route("/api/weeks")
@@ -165,11 +220,13 @@ def api_data(week):
 
 @app.route("/preview/<week>")
 def preview(week):
+    period = period_details(week)
     template = load_json(os.path.join(CONFIG, "template.json"))
     view_path = os.path.join(VIEWS, f"{week}.json")
     view = load_json(view_path) if os.path.exists(view_path) else {}
     boot = {
         "week": week,
+        "period": period,
         "data": {
             "6001": site_week_data("6001", week) or {},
             "6002": site_week_data("6002", week) or {},
@@ -177,7 +234,7 @@ def preview(week):
         "view": view,
         "slides": template["slides"],
     }
-    return render_template("preview.html", week=week, template=template, view=view, boot=boot)
+    return render_template("preview.html", week=week, template=template, view=view, boot=boot, period=period)
 
 
 @app.route("/api/view/<week>", methods=["GET", "POST"])

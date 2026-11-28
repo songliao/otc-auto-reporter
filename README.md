@@ -29,13 +29,17 @@
 **1. 采集本周数据**
 
 ```bash
-python3 collect.py --week 2026-W47
-# 或指定区间：
-python3 collect.py --week 2026-W47 --start 2025-01 --end 2026-11
+# 默认采集当前 ISO 周，截止到当天
+python3 collect.py
+
+# 指定报告周与自然日截止日
+python3 collect.py --week 2026-W48 --start 2025-01 --end 2026-11-27
 ```
 
-- `--week`：周次标识，如 `2026-W47`
-- `--start` / `--end`：月份区间 `YYYY-MM`（默认 `2025-01` 至当月）。脚本会自动按报表类型转换参数：月度报表用 `start/end`，日度报表用 `start_date/end_date` 并补全为完整日期，确保拉取到最新交易日。
+- `--week`：ISO 周次，如 `2026-W48`；省略时按 `--end` 所在周计算。
+- `--start`：历史图表数据起始日，支持 `YYYY-MM` 或 `YYYY-MM-DD`，默认 `2025-01`。
+- `--end`：报告周期截止日，支持 `YYYY-MM-DD` 或 `YYYY-MM`，默认当天。月报按年月采集，日报使用精确自然日。
+- 首页始终显示当前 ISO 周；尚未采集时仍可进入预览。报告周期与数据实际截止日分别展示。
 
 **2. 启动 Web 服务**
 
@@ -53,11 +57,25 @@ python3 collect.py --week 2026-W47 --start 2025-01 --end 2026-11
 
 ## 会话过期处理
 
-6001 需要登录会话。若采集报 401/403，更新 `collectors/session_6001.json`：
+6001 需要登录会话。若采集报 401/403，运行本地登录脚本刷新 `collectors/session_6001.json`：
 
-1. 用浏览器登录 `http://8.159.158.153:6001/`（账号见内部记录）
-2. 从浏览器开发者工具或 playwright 会话中取出 `otc_workbench_session` cookie 值
-3. 更新 JSON 中该字段
+```bash
+./.venv/bin/python collectors/login_6001.py
+```
+
+账号密码优先从系统环境变量或项目根目录 `.env` 读取；未配置时才交互输入，密码不会回显。`.env` 已被 Git 忽略，不要提交：
+
+```dotenv
+OTC_6001_USERNAME=你的用户名
+OTC_6001_PASSWORD=你的密码
+```
+
+也可以改用 shell 环境变量，系统环境变量优先于 `.env`：
+
+```bash
+export OTC_6001_USERNAME='你的用户名'
+export OTC_6001_PASSWORD='你的密码'
+```
 
 6002 使用 Basic Auth，凭据写在 `collectors/fetch_6002.py` 的 `AUTH` 常量中。
 

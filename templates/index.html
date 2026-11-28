@@ -44,6 +44,17 @@
   .step i { display: block; font-style: normal; font-size: 11.5px; color: var(--faint); line-height: 1.5; }
   .tip { font-size: 12px; color: var(--faint); margin-top: 22px; line-height: 1.8; }
   .empty { color: #ff8a7e; font-size: 13px; line-height: 1.7; }
+  .period-filter { margin-bottom: 22px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+  .period-filter .row { align-items: center; }
+  .period-filter input { flex: 1; min-width: 0; padding: 10px 12px; font-size: 13px;
+    border: 1px solid var(--line); border-radius: 4px; background: #1a222e; color: var(--ink);
+    font-family: inherit; color-scheme: dark; }
+  .period-filter input:focus { outline: none; border-color: var(--teal); }
+  .period-filter .filter-sep { color: var(--faint); font-size: 12px; }
+  .period-filter .reset { background: transparent; color: var(--muted); border: 1px solid var(--line);
+    padding: 10px 14px; font-weight: 500; }
+  .period-filter .reset:hover { background: #1a222e; color: var(--ink); }
+  .selection-note { color: var(--faint); font-size: 12px; line-height: 1.7; margin-top: 10px; min-height: 20px; }
 </style>
 </head>
 <body>
@@ -56,17 +67,23 @@
 </div>
 <div class="wrap">
   <div class="card">
-    {% if weeks %}
+    <div class="period-filter">
+      <label for="period-start">按日历日筛选报告周期</label>
+      <div class="row">
+        <input id="period-start" type="date" aria-label="报告周期起始日">
+        <span class="filter-sep">至</span>
+        <input id="period-end" type="date" aria-label="报告周期截止日">
+        <button type="button" class="reset" onclick="resetFilter()">全部周次</button>
+      </div>
+    </div>
     <label for="week">报告周次</label>
     <div class="row">
       <select id="week">
-        {% for w in weeks %}<option value="{{ w }}" {% if w==default_week %}selected{% endif %}>{{ w }}</option>{% endfor %}
+        {% for p in periods %}<option value="{{ p.week }}" data-start="{{ p.start }}" data-end="{{ p.end }}" data-cutoff="{{ p.cutoff }}" data-as-of="{{ p.data_as_of }}" data-has-data="{{ p.has_data|lower }}" {% if p.week==default_week %}selected{% endif %}>{{ p.week }}{% if p.is_current %} · 本周{% endif %} · {{ p.start|replace('-', '/') }} - {{ p.end|replace('-', '/') }}{% if not p.has_data %} · 未采集{% endif %}</option>{% endfor %}
       </select>
       <button onclick="go()">进入预览 →</button>
     </div>
-    {% else %}
-    <p class="empty">尚未采集到数据。请先运行 collectors/fetch_6001.py 与 fetch_6002.py。</p>
-    {% endif %}
+    <p class="selection-note" id="selection-note"></p>
     <div class="steps">
       <div class="step"><span class="step-no">01</span><div><b>采集数据</b><i>6001 场外工作台 · 6002 风险管理</i></div></div>
       <div class="step"><span class="step-no">02</span><div><b>填写观点</b><i>每页「关键洞察」就地编辑，自动保存</i></div></div>
@@ -74,12 +91,42 @@
     </div>
     <div class="tip">
       数据来源：6001 场外工作台（业务运营 / 持仓风险）、6002 OTC Risk Management（波动率 / 基差）。<br>
-      观点在预览页每页的「关键洞察」区直接填写，自动保存；导出为 16:9 PDF。
+      观点在预览页每页的「关键洞察」区直接填写，自动保存；导出为 16:9 PDF。<br>
+      本周即使尚未采集也可进入预览；页面日期筛选按自然日生效，数据截止日以实际采集结果为准。
     </div>
   </div>
 </div>
 <script>
-function go(){ const w=document.getElementById('week').value; if(w) location.href='/preview/'+w; }
+const weekSelect=document.getElementById('week');
+const startInput=document.getElementById('period-start');
+const endInput=document.getElementById('period-end');
+const note=document.getElementById('selection-note');
+const allOptions=[...weekSelect.options];
+function optionText(option){
+  if(!option) return '没有符合日期范围的报告周次。';
+  const asOf=option.dataset.asOf;
+  return `报告周期：${option.dataset.start} 至 ${option.dataset.end}；`+
+    (option.dataset.hasData==='true'?`数据截止日：${asOf||'未识别'}。`:'本周尚未采集数据。');
+}
+function filterWeeks(){
+  const start=startInput.value, end=endInput.value;
+  const selected=weekSelect.value;
+  const visible=allOptions.filter(o=>(!start||o.dataset.end>=start)&&(!end||o.dataset.start<=end));
+  weekSelect.replaceChildren(...visible);
+  if(!visible.some(o=>o.value===selected)) weekSelect.value=visible[0]?.value||'';
+  note.textContent=visible.length?optionText(weekSelect.selectedOptions[0]):'没有符合日期范围的报告周次。';
+}
+function resetFilter(){ startInput.value=''; endInput.value=''; filterWeeks(); }
+function go(){
+  const w=weekSelect.value;
+  if(w) location.href='/preview/'+encodeURIComponent(w);
+}
+weekSelect.addEventListener('change',()=>{ note.textContent=optionText(weekSelect.selectedOptions[0]); });
+startInput.addEventListener('change',filterWeeks);
+endInput.addEventListener('change',filterWeeks);
+const current=allOptions.find(o=>o.value==='{{ default_week }}');
+if(current){ startInput.value=current.dataset.start; endInput.value=current.dataset.cutoff; }
+filterWeeks();
 </script>
 </body>
 </html>

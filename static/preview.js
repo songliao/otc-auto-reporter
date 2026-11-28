@@ -81,6 +81,239 @@ function linePnl(d){
     ]
   });
 }
+function maxDrawdown(rows){
+  let peak=null, peakDate='', result={amount:0,start:'',end:'',value:null};
+  rows.forEach(r=>{
+    const value=Number(r.quote_pnl);
+    if(!Number.isFinite(value)) return;
+    if(peak===null||value>peak){ peak=value; peakDate=r.date; return; }
+    const amount=peak-value;
+    if(amount>result.amount) result={amount,start:peakDate,end:r.date,value};
+  });
+  return result;
+}
+const SCENARIO_COLORS=[C.amber,C.purple,C.blue,C.up];
+function scenarioKey(page,id,suffix){
+  const n=Number(id);
+  return `p${page}.scenario.${n===1?'':n+'.'}${suffix}`;
+}
+function readScenario(page,id){
+  const item=document.querySelector(`.scenario-panel[data-page="${page}"] .scenario-item[data-scenario="${id}"]`);
+  if(!item) return null;
+  const panel=item.closest('.scenario-panel');
+  return {
+    id:Number(id),item,panel,
+    active:item.querySelector('.scenario-active').value==='1',
+    name:item.querySelector('.scenario-name').value.trim(),
+    points:[{
+      date:panel.querySelector('.scenario-anchor-date').value,
+      pnl:item.querySelector('.scenario-anchor-pnl').value,
+    },...[1,2,3].map(i=>({
+      date:panel.querySelector(`[data-key="p${page}.scenario.dates.${i}"]`).value,
+      pnl:item.querySelector(`[data-key="${scenarioKey(page,id,i+'.pnl')}"]`).value,
+    }))],
+  };
+}
+function scenarioIds(page){
+  return [...document.querySelectorAll(`.scenario-panel[data-page="${page}"] .scenario-item`)]
+    .map(item=>Number(item.dataset.scenario));
+}
+function scenarioValidation(points,lastDate){
+  if(points.some(p=>!p.date||p.pnl==='')) return '请填写实际终点及三个虚拟节点的日期和累计盈亏。';
+  if(points.some(p=>!/^\d{4}-\d{2}-\d{2}$/.test(p.date))) return '情景节点日期格式无效。';
+  if(points.some(p=>!Number.isFinite(Number(p.pnl)))) return '累计盈亏必须是有效数字。';
+  if(lastDate&&points[0].date!==lastDate) return '实际终点日期与当前曲线不一致。';
+  if(points.slice(1).some((p,i)=>p.date<=points[i].date))
+    return `三个虚拟节点日期必须依次递增，并晚于实际曲线末日 ${lastDate}。`;
+  return '';
+}
+function scenarioError(page,id,message){
+  const el=document.getElementById(`scenario-error-${page}-${id}`);
+  if(el) el.textContent=message;
+}
+function activeScenarios(page,rows){
+  if(!rows.length) return [];
+  const last=rows[rows.length-1];
+  return scenarioIds(page).map(id=>readScenario(page,id))
+    .filter(config=>config?.active&&!scenarioValidation(config.points,last.date))
+    .map(config=>({name:config.name||`横盘情景${config.id}`,
+      points:config.points.map(p=>({date:p.date,value:Number(p.pnl)*1e8}))}));
+}
+function applyScenario(page,id=1){
+  const slide=SLIDES.find(s=>s.page===page);
+  const rows=(ranged(DATA['6001']?.[slide?.chart_source?.report],rangeOf(page))?.data)||[];
+  const config=readScenario(page,id);
+  if(!config||!rows.length){ scenarioError(page,id,'当前区间暂无实际曲线数据。'); return; }
+  const message=scenarioValidation(config.points,rows[rows.length-1].date);
+  if(message){ scenarioError(page,id,message); return; }
+  config.item.querySelector('.scenario-active').value='1';
+  scenarioError(page,id,'');
+  renderSlide(slide);
+  markDirty();
+}
+function clearScenario(page,id=1){
+  const config=readScenario(page,id);
+  if(!config) return;
+  config.points.forEach((_,i)=>{
+    config.item.querySelector(`[data-key="${scenarioKey(page,id,`${i+1}.pnl`)}"]`).value='';
+  });
+  config.item.querySelector('.scenario-active').value='0';
+  scenarioError(page,id,'');
+  const slide=SLIDES.find(s=>s.page===page);
+  if(slide) renderSlide(slide);
+  markDirty();
+}
+function createScenarioItem(page,id,source){
+  const clone=source.cloneNode(true);
+  clone.dataset.scenario=String(id);
+  clone.querySelectorAll('[data-key]').forEach(el=>{
+    const prefix=`p${page}.scenario.`;
+    el.dataset.key=`p${page}.scenario.${id}.${el.dataset.key.slice(prefix.length)}`;
+  });
+  clone.querySelector('.scenario-name').value=`横盘情景${id}`;
+  clone.querySelector('.scenario-active').value='1';
+  clone.querySelector('.scenario-error').id=`scenario-error-${page}-${id}`;
+  clone.querySelector('.scenario-remove').hidden=false;
+  clone.querySelector('.scenario-add')?.remove();
+  return clone;
+}
+function addScenario(page){
+  const list=document.querySelector(`.scenario-panel[data-page="${page}"] .scenario-list`);
+  const source=list?.querySelector('.scenario-item');
+  if(!list||!source) return;
+  const id=Math.max(0,...scenarioIds(page))+1;
+  const item=createScenarioItem(page,id,source);
+  list.appendChild(item);
+  bindScenarioItem(item,page);
+  const slide=SLIDES.find(s=>s.page===page);
+  if(slide) renderSlide(slide);
+  markDirty();
+}
+function removeScenario(page,id){
+  if(Number(id)===1) return;
+  const config=readScenario(page,id);
+  if(!config) return;
+  config.item.remove();
+  const slide=SLIDES.find(s=>s.page===page);
+  if(slide) renderSlide(slide);
+  markDirty();
+}
+function restoreScenarioItems(){
+  SLIDES.filter(s=>s.chart_source?.report==='invest_otc_pnl_quote').forEach(slide=>{
+    const page=slide.page;
+    const list=document.querySelector(`.scenario-panel[data-page="${page}"] .scenario-list`);
+    const source=list?.querySelector('.scenario-item');
+    if(!list||!source) return;
+    const ids=new Set();
+    Object.keys(BOOT.view||{}).forEach(key=>{
+      const match=key.match(new RegExp(`^p${page}\\.scenario\\.(\\d+)\\.name$`));
+      if(match&&Number(match[1])>1) ids.add(Number(match[1]));
+    });
+    [...ids].sort((a,b)=>a-b).forEach(id=>{
+      if(!document.querySelector(`.scenario-panel[data-page="${page}"] .scenario-item[data-scenario="${id}"]`))
+        list.appendChild(createScenarioItem(page,id,source));
+    });
+  });
+}
+function bindScenarioItem(item,page){
+  const id=Number(item.dataset.scenario);
+  item.querySelectorAll('input:not([type="hidden"])').forEach(input=>{
+    input.addEventListener('change',()=>{
+      if(readScenario(page,id)?.active) applyScenario(page,id);
+      else markDirty();
+    });
+  });
+}
+function bindScenarioDates(panel,page){
+  panel.querySelectorAll('.scenario-dates input').forEach(input=>{
+    input.addEventListener('change',()=>{
+      const active=scenarioIds(page).filter(id=>readScenario(page,id)?.active);
+      if(active.length) active.forEach(id=>applyScenario(page,id));
+      else markDirty();
+    });
+  });
+}
+function lineInvestPnl(d,slide){
+  const rows=d.data||[];
+  const last=rows.at(-1);
+  const anchorDate=document.getElementById(`scenario-anchor-${slide?.page}`);
+  if(anchorDate) anchorDate.value=last?.date||'';
+  if(slide){
+    const anchorPnl=last?.quote_pnl==null?'':Number((last.quote_pnl/1e8).toFixed(2));
+    document.querySelectorAll(`.scenario-panel[data-page="${slide.page}"] .scenario-anchor-pnl`)
+      .forEach(input=>{
+        if(!input.dataset.anchorInitialized&&input.value==='') input.value=anchorPnl;
+        else if(input.value===input.dataset.anchorDefault) input.value=anchorPnl;
+        input.dataset.anchorInitialized='1';
+        input.dataset.anchorDefault=String(anchorPnl);
+      });
+  }
+  const drawdown=maxDrawdown(rows);
+  const scenarios=activeScenarios(slide?.page,rows);
+  const series={name:'投资累计浮动盈亏',type:'line',showSymbol:false,
+    data:rows.map(r=>[r.date,r.quote_pnl]),itemStyle:{color:C.cyan},lineStyle:{width:2},
+    areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[
+      {offset:0,color:'rgba(42,167,155,.14)'},{offset:1,color:'rgba(42,167,155,0)'}])},
+    markLine:{silent:true,symbol:'none',label:{show:false},data:[{yAxis:0,lineStyle:{color:'#4a5569',type:'dashed',width:1}}]}};
+  if(drawdown.amount>0){
+    series.markArea={silent:true,itemStyle:{color:'rgba(224,101,90,.08)'},
+      data:[[{xAxis:drawdown.start},{xAxis:drawdown.end}]]};
+    series.markPoint={symbol:'circle',symbolSize:7,itemStyle:{color:C.up},
+      label:{show:true,position:'left',fontFamily:FONT,fontSize:10,color:'#e88b80',
+        formatter:`最大回撤 ${fmtMoney(drawdown.amount)}`},
+      data:[{xAxis:drawdown.end,yAxis:drawdown.value}]};
+  }
+  const allSeries=[series];
+  const endpointGroups=[];
+  scenarios.forEach(scenario=>{
+    const value=scenario.points.at(-1).value;
+    const group=endpointGroups.find(item=>Math.abs(item.value-value)<0.35e8);
+    if(group) group.items.push(scenario);
+    else endpointGroups.push({value,items:[scenario]});
+  });
+  const endpointOffsets=new Map();
+  endpointGroups.forEach(group=>{
+    group.items.sort((a,b)=>a.points.at(-1).value-b.points.at(-1).value);
+    group.items.forEach((scenario,index)=>{
+      endpointOffsets.set(scenario,(index-(group.items.length-1)/2)*26);
+    });
+  });
+  scenarios.forEach(scenario=>{
+    const color=SCENARIO_COLORS[(allSeries.length-1)%SCENARIO_COLORS.length];
+    const endpoint=scenario.points.at(-1);
+    const offset=endpointOffsets.get(scenario);
+    allSeries.push({name:scenario.name,type:'line',showSymbol:true,symbol:'circle',symbolSize:5,
+      data:scenario.points.map(p=>[p.date,p.value]),connectNulls:false,
+      itemStyle:{color},lineStyle:{width:2,type:'dashed'},
+      markPoint:{symbol:'circle',symbolSize:7,itemStyle:{color,borderColor:'#151c26',borderWidth:2},
+        label:{show:true,position:'right',distance:10,offset:[0,offset],formatter:()=>fmtMoney(endpoint.value),
+          fontFamily:FONT,fontSize:11,fontWeight:'bold',color:'#101722',backgroundColor:color,
+          padding:[5,8],borderRadius:4},
+        labelLine:{show:offset!==0,length:6,lineStyle:{color,width:1}},
+        labelLayout:{hideOverlap:false},
+        data:[{coord:[endpoint.date,endpoint.value],value:endpoint.value}]}});
+  });
+  const lastDate=scenarios[0]?.points.at(-1)?.date;
+  const xMax=lastDate?new Date(lastDate+'T00:00:00Z').getTime():null;
+  return baseOpt({
+    grid:{left:72,right:96,top:56,bottom:36},
+    legend:LEGEND,
+    xAxis:{type:'time',...(xMax?{max:xMax}:{}),
+      axisLabel:Object.assign({},AX_LABEL,{showMaxLabel:true,alignMaxLabel:'right',
+        formatter:value=>{
+          const text=echarts.time.format(value,'{yyyy}-{MM}-{dd}',false);
+          return value===xMax?`{last|${text}}`:text;
+        },
+        rich:{last:{fontFamily:FONT,fontSize:11,fontWeight:'bold',color:'#f3bd55',
+          backgroundColor:'rgba(217,164,65,.14)',padding:[2,4],borderRadius:3}}}),
+      axisLine:AX_LINE,axisTick:{show:false}},
+    yAxis:{type:'value',position:'left',nameLocation:'end',nameGap:12,name:'累计绝对盈亏',
+      nameTextStyle:{fontFamily:FONT,fontSize:11,color:'#6b7885'},
+      axisLabel:Object.assign({formatter:v=>fmtMoney(v)},AX_LABEL),splitLine:SPLIT_LINE},
+    tooltip:tip({trigger:'axis',valueFormatter:v=>fmtMoney(v)}),
+    series:allSeries
+  });
+}
 function factorBar(d){
   const row=(d.data||[])[0]||{};
   const items=Object.entries(row).map(([k,v])=>({name:(d.columns||{})[k]||k,value:v}));
@@ -275,15 +508,30 @@ function barNotional(d){
   });
 }
 
-// ---------- 年月区间过滤（每页独立，图表与导出共用） ----------
-const RANGES={};                            // page -> {start,end}
+// ---------- 自然日区间过滤（月报按与所选日期重叠的月份计入） ----------
+const RANGES={};
 function rangeOf(page){ return RANGES[page]||(RANGES[page]={start:'',end:''}); }
-function rowMonth(r){ return String(r.year_month||r.date||r.trade_date||'').slice(0,7); }
+function rowDate(r){ return String(r.trade_date||r.date||r.as_of||''); }
+function rowMonth(r){ return String(r.year_month||rowDate(r)||'').slice(0,7); }
+function monthEnd(month){
+  const [y,m]=month.split('-').map(Number);
+  return new Date(Date.UTC(y,m,0)).getUTCDate();
+}
 function inRange(r,range){
-  const m=rowMonth(r);
-  if(!m) return true;                       // 无日期字段（如因子分解）不过滤
-  if(range.start && m<range.start) return false;
-  if(range.end   && m>range.end)   return false;
+  const day=rowDate(r);
+  if(/^\d{4}-\d{2}-\d{2}$/.test(day)){
+    if(range.start && day<range.start) return false;
+    if(range.end   && day>range.end)   return false;
+    return true;
+  }
+  const month=rowMonth(r);
+  if(/^\d{4}-\d{2}$/.test(month)){
+    const start=range.start?range.start.slice(0,7):'';
+    const end=range.end?range.end.slice(0,7):'';
+    if(start && month<start) return false;
+    if(end   && month>end)   return false;
+    return true;
+  }
   return true;
 }
 function ranged(d,range){
@@ -291,11 +539,27 @@ function ranged(d,range){
   return Object.assign({},d,{data:d.data.filter(r=>inRange(r,range))});
 }
 function dataBounds(){
-  let lo=null,hi=null;
-  Object.values(DATA).forEach(site=>Object.values(site||{}).forEach(d=>{
-    (d&&d.data||[]).forEach(r=>{const m=rowMonth(r); if(!m)return; if(!lo||m<lo)lo=m; if(!hi||m>hi)hi=m;});
+  let firstDay=null,lastDay=null,firstMonth=null,lastMonth=null;
+  const boundsFor=(r)=>{
+    const day=rowDate(r);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(day)) return {day};
+    const month=rowMonth(r);
+    if(/^\d{4}-\d{2}$/.test(month)) return {month};
+    return null;
+  };
+  const fixedStartReports=new Set(SLIDES.filter(s=>s.chart_source?.range_start)
+    .map(s=>s.chart_source.report));
+  Object.values(DATA).forEach(site=>Object.entries(site||{}).forEach(([key,d])=>{
+    if(fixedStartReports.has(key)) return;
+    (d&&d.data||[]).forEach(r=>{
+      const b=boundsFor(r); if(!b)return;
+      if(b.day){ if(!firstDay||b.day<firstDay)firstDay=b.day; if(!lastDay||b.day>lastDay)lastDay=b.day; }
+      if(b.month){ if(!firstMonth||b.month<firstMonth)firstMonth=b.month; if(!lastMonth||b.month>lastMonth)lastMonth=b.month; }
+    });
   }));
-  return {lo:lo||'',hi:hi||''};
+  const dataHi=lastDay||(lastMonth&&lastMonth+'-'+String(monthEnd(lastMonth)).padStart(2,'0'))||BOOT.period.end;
+  return {lo:firstDay||(firstMonth&&firstMonth+'-01')||BOOT.period.start,
+    hi:dataHi>BOOT.period.cutoff?dataHi:BOOT.period.cutoff};
 }
 
 // ---------- 根据页面类型选图表 ----------
@@ -324,6 +588,7 @@ function chartOptionFor(slide){
           data:rows.map(r=>r[kk]),itemStyle:{color:[C.blue,C.up,C.cyan][i%3]},lineStyle:{width:2}}))});
     }
     if(key==='hedge_factor') return factorBar(d);
+    if(key==='invest_otc_pnl_quote') return lineInvestPnl(d,slide);
     if(key==='pnl_analysis'||key==='yield_rate_analysis') return linePnl(d);
     if(key==='daily_capital_yield') return lineYield(d);
     return null;
@@ -350,8 +615,22 @@ function chartOptionFor(slide){
 
 // ---------- 恢复观点 ----------
 function elValue(el){ return el.tagName==='INPUT'?el.value:el.innerText.trim(); }
-function setElValue(el,v){ if(el.tagName==='INPUT') el.value=v; else el.textContent=v; }
+function setElValue(el,v){
+  if(el.tagName==='INPUT'){
+    if(el.type==='date' && /^\d{4}-\d{2}$/.test(v)){
+      v=el.classList.contains('pr-end')?v+'-'+String(monthEnd(v)).padStart(2,'0'):v+'-01';
+    }
+    el.value=v;
+  } else el.textContent=v;
+}
 function restoreView(){
+  document.querySelectorAll('.scenario-panel').forEach(panel=>{
+    const page=panel.dataset.page;
+    [1,2,3].forEach(i=>{
+      const oldKey=`p${page}.scenario.${i}.date`,newKey=`p${page}.scenario.dates.${i}`;
+      if(BOOT.view?.[oldKey]!=null&&BOOT.view?.[newKey]==null) BOOT.view[newKey]=BOOT.view[oldKey];
+    });
+  });
   document.querySelectorAll('[data-key]').forEach(el=>{
     const v=BOOT.view?.[el.dataset.key];
     if(v!=null) setElValue(el,v);
@@ -478,7 +757,7 @@ function scopeText(s){
   let txt=d.subtitle||d.section_title||'';
   // 日期范围随本页所选区间联动：取过滤后实际数据的首末日期
   const rows=(ranged(d,rangeOf(s.page)).data)||[];
-  const dk=rows.length?(rows[0].trade_date!==undefined?'trade_date':rows[0].year_month!==undefined?'year_month':null):null;
+  const dk=rows.length?(rows[0].trade_date!==undefined?'trade_date':rows[0].date!==undefined?'date':rows[0].as_of!==undefined?'as_of':rows[0].year_month!==undefined?'year_month':null):null;
   if(dk && /日期范围/.test(txt)){
     const lo=rows[0][dk], hi=rows[rows.length-1][dk];
     txt=txt.replace(/(日期范围[:：])[^;；]*/, '$1'+lo+' ~ '+hi);
@@ -507,15 +786,22 @@ function renderCharts(){
 }
 
 // ---------- 每页区间控件 ----------
+function pageBounds(s,b){
+  const start=s.chart_source?.range_start;
+  return start?{lo:start,hi:b.hi}:b;
+}
 function bindPageRange(s,b){
   const wrap=document.querySelector(`.page-range[data-page="${s.page}"]`);
   if(!wrap) return;
   const rs=wrap.querySelector('.pr-start'), re=wrap.querySelector('.pr-end');
+  const bounds=pageBounds(s,b);
   const r=rangeOf(s.page);
   // 默认值：全量数据范围；view 中已保存的值由 restoreView 恢复
-  if(!rs.value && b.lo) rs.value=b.lo;
-  if(!re.value && b.hi) re.value=b.hi;
-  rs.min=re.min=b.lo||undefined; rs.max=re.max=b.hi||undefined;
+  if(!rs.value && bounds.lo) rs.value=bounds.lo;
+  if(!re.value && bounds.hi) re.value=bounds.hi;
+  if(rs.value && bounds.lo && rs.value<bounds.lo) rs.value=bounds.lo;
+  if(re.value && bounds.hi && re.value>bounds.hi) re.value=bounds.hi;
+  rs.min=re.min=bounds.lo||undefined; rs.max=re.max=bounds.hi||undefined;
   r.start=rs.value; r.end=re.value;
   const apply=()=>{
     r.start=rs.value||''; r.end=re.value||'';
@@ -578,6 +864,7 @@ function buildSections(){
 // ---------- 初始化 ----------
 window.addEventListener('DOMContentLoaded',()=>{
   statusEl=document.getElementById('status');
+  restoreScenarioItems();
   restoreView();
   document.querySelectorAll('.insight-text').forEach(refreshInsight);
   buildCover();
@@ -586,6 +873,12 @@ window.addEventListener('DOMContentLoaded',()=>{
   SLIDES.forEach(s=>{
     if(!['chart+insight','chart+multiview'].includes(s.type)) return;
     bindPageRange(s, b);
+  });
+  document.querySelectorAll('.scenario-item').forEach(item=>{
+    bindScenarioItem(item,Number(item.closest('.scenario-panel').dataset.page));
+  });
+  document.querySelectorAll('.scenario-panel').forEach(panel=>{
+    bindScenarioDates(panel,Number(panel.dataset.page));
   });
   document.querySelectorAll('.report-import-input').forEach(el=>{
     el.addEventListener('change',()=>importDailyReport(el));

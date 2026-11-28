@@ -3,9 +3,12 @@
 import argparse
 import json
 import os
-from datetime import datetime
+import sys
+from datetime import date, datetime
 
 import requests
+
+from report_period import iso_week, normalize_date, report_period
 
 BASE = "http://8.159.158.153:6002"
 AUTH = ("REDACTED", "REDACTED")
@@ -29,11 +32,16 @@ FUTURES_TYPE = {"000852": "IM", "000905": "IC", "000300": "IF", "000016": "IH"}
 
 
 def fetch_week(week: str, outdir: str, start_date: str = "", end_date: str = ""):
+    start = normalize_date(start_date or "2025-01-01")
+    cutoff = normalize_date(end_date or date.today().isoformat(), end=True)
+    if start > cutoff:
+        raise ValueError("起始日期不能晚于截止日期")
+    period = report_period(week, cutoff)
     os.makedirs(outdir, exist_ok=True)
-    manifest = {"week": week, "source": BASE, "generated_at": datetime.now().isoformat(), "reports": []}
-    extra = {}
-    if start_date: extra["start_date"] = start_date
-    if end_date: extra["end_date"] = end_date
+    manifest = {"week": week, "source": BASE, "period": period,
+                "start": start.isoformat(), "end": period["cutoff"],
+                "generated_at": datetime.now().isoformat(), "reports": [], "errors": []}
+    extra = {"start_date": start.isoformat(), "end_date": period["cutoff"]}
     for code, name in INDEXES.items():
         for key, (label, param_tpl) in REPORTS.items():
             if key == "basis_implied":
@@ -58,18 +66,26 @@ def fetch_week(week: str, outdir: str, start_date: str = "", end_date: str = "")
                 })
                 print(f"  OK   {name}/{label} -> {rel} ({len(data.get('data', []))} rows)")
             except Exception as e:
+                manifest["errors"].append({"key": key, "index_code": code, "error": str(e)})
                 print(f"  FAIL {name}/{label}: {e}")
+    if not manifest["reports"] and not manifest["errors"]:
+        manifest["errors"].append({"error": "上游未返回任何报表数据"})
     with open(os.path.join(outdir, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
     print(f"\n完成：{len(manifest['reports'])} 个报告 -> {outdir}")
+    return not manifest["errors"]
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--week", default=datetime.now().strftime("%Y-W%W"))
+    ap.add_argument("--week", default="", help="ISO 周次，如 2026-W48；默认按截止日计算")
     ap.add_argument("--outdir", default="")
-    ap.add_argument("--start", default="2025-01-01", help="起始日期 YYYY-MM-DD")
-    ap.add_argument("--end", default="", help="结束日期 YYYY-MM-DD")
+    ap.add_argument("--start", default="2025-01-01", help="历史数据起始日 YYYY-MM-DD 或 YYYY-MM")
+    ap.add_argument("--end", default=date.today().isoformat(), help="报告截止日 YYYY-MM-DD 或 YYYY-MM")
     args = ap.parse_args()
-    out = args.outdir or os.path.join(os.path.dirname(__file__), "..", "data", "6002", args.week)
-    fetch_week(args.week, os.path.abspath(out), args.start, args.end)
+    cutoff = normalize_date(args.end, end=True)
+    week = args.week or iso_week(cutoff)
+    out = args.outdir or os.path.join(os.path.dirname(__file__), "..", "data", "6002", week)
+    ok = fetch_week(week, os.path.abspath(out), args.start, cutoff.isoformat())
+    if not ok:
+        sys.exit(1)
